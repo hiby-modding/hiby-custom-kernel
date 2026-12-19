@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Eliitme <levanlong220700@gmail.com>
+Subject: [PATCH 19/19] brcmfmac: scheduled scan off by default, no escan without an interface
+
+On the HiBy R1 (BCM43430, firmware 7.45.96.123) the player froze or
+restarted about a minute after Wi-Fi was lost, for example when walking out
+of range of a hotspot. Once wpa_supplicant moved to a scheduled scan (PNO)
+and the network came back, the firmware event worker oopsed:
+
+  Unable to handle kernel paging request at virtual address 00000000
+  epc : brcmf_fil_iovar_data_set+0x20/0x104 [brcmfmac]
+  ra  : brcmf_run_escan+0x1d0/0x2ac [brcmfmac]
+  Workqueue: events brcmf_fweh_event_worker
+
+Clear BRCMF_FEAT_PNO by default through feature_disable, so the wiphy does
+not offer scheduled scan and the supplicant scans the ordinary way while
+disconnected; feature_disable=0 brings it back. Also refuse an escan
+without an interface instead of dereferencing it. The trace is cut short,
+so the caller that passes the NULL interface is not known; the check is
+defensive and was not hit with PNO off.
+
+Tested on an R1: hotspot switched off for 206 s and on again, repeatedly,
+over several hours; no oops, no restart, the link came back each time.
+
+---
+--- a/drivers/net/wireless/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/brcm80211/brcmfmac/cfg80211.c
+@@ -943,6 +943,14 @@
+ 
+ 	brcmf_dbg(SCAN, "E-SCAN START\n");
+ 
++	/* Seen from the scheduled scan path: an escan started without an
++	 * interface oopses in brcmf_fil_iovar_data_set().
++	 */
++	if (!ifp) {
++		brcmf_err("escan without an interface\n");
++		return -ENODEV;
++	}
++
+ 	if (request != NULL) {
+ 		/* Allocate space for populating ssids in struct */
+ 		params_size += sizeof(u32) * ((request->n_channels + 1) / 2);
+--- a/drivers/net/wireless/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/brcm80211/brcmfmac/feature.c
+@@ -25,8 +25,16 @@
+ #include "feature.h"
+ 
+ 
+-/* Module param feature_disable (global for all devices) */
+-static int brcmf_feature_disable;
++/* Module param feature_disable (global for all devices)
++ *
++ * Scheduled scan (PNO) is off unless feature_disable says otherwise. On
++ * the R1 a PNO "network found" event, which comes when a known network
++ * reappears after the link was lost, leads to an escan with no interface:
++ * an oops in the event worker, after which the device either restarts or
++ * freezes with the worker's locks held. Without PNO the supplicant scans
++ * the ordinary way while disconnected.
++ */
++static int brcmf_feature_disable = BIT(BRCMF_FEAT_PNO);
+ module_param_named(feature_disable, brcmf_feature_disable, int, 0);
+ MODULE_PARM_DESC(feature_disable, "Disable features");
+ 
