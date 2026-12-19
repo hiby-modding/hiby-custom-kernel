@@ -38,7 +38,7 @@ The method, the Docker environment and three patches (0001, 0002, 0013) come fro
   hiby-custom-kernel/           this repository
     build.sh                    the build
     docker/Dockerfile           the environment (Debian bullseye, amd64)
-    patches/                    0001-0018, all applied, in order
+    patches/                    0001-0019, all applied, in order
     configs/                    configuration fragments, MODEL-*.config
     boards/MODEL/               one folder per player:
       modules-need.txt            the symbols the HiBy modules import
@@ -142,6 +142,7 @@ All of them are applied for every board; on the R1, 0004 is not built (no `CONFI
 | 0016 | brcmfmac: `scan_assoc_time`, the time spent on each channel by a scan made while associated (10-40 ms, default 40). `wlbt-wifi` loads the driver with 20, which leaves Bluetooth audio more air time (josegarita666) |
 | 0017 | Ingenic DMA: source and destination gaps of an interleaved transfer each masked to their own signed 16-bit field, and gaps outside that range refused. A negative source gap no longer overwrites the destination one (josegarita666) |
 | 0018 | USB DAC: `/dev/uac_sa` allocated apart from the function, so an open file outlives its unbind; endpoint start failures unwound; only the rates of the table accepted; only the clock's requests answered (josegarita666) |
+| 0019 | brcmfmac: scheduled scan (PNO) off by default (`feature_disable=0` brings it back) and no escan without an interface. With PNO on, a known network coming back after Wi-Fi was lost oopsed the firmware event worker and the R1 froze or restarted |
 
 ## Configuration
 The fragments of the two boards differ only where their stock kernels do: the R1's has no Type-C class and no memory compaction. The two stock kernels are otherwise the same build, function for function.
